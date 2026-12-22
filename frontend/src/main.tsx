@@ -14,6 +14,7 @@ import { Discovery } from "./Discovery"
 import { VideoDiscovery } from "./VideoDiscovery"
 import { Dashboard } from "./Dashboard"
 import { Guide } from "./Guide"
+import { ApiKeyGuide } from "./ApiKeyGuide"
 import "./style.css"
 
 type Comment = { id:string; video_id:string; parent_id:string|null; author:string; author_id:string|null; text:string; published:string; url:string; starred:boolean }
@@ -154,8 +155,9 @@ function App() {
             <div className="settings-actions"><Button type="submit" disabled={keyBusy||!apiKey.trim()}>{tr("Зберегти ключ")}</Button>{state.keySource==="session"&&<Button type="button" variant="outline" disabled={keyBusy} onClick={async()=>{setKeyBusy(true);setKeyMessage("");try{await post("/api/key/remove");setApiKey("");await refresh();setKeyMessage(tr("Особистий ключ видалено з сесії."))}catch(e){setKeyMessage(translateError((e as Error).message))}finally{setKeyBusy(false)}}}>{tr("Видалити ключ")}</Button>}</div>
           </form>
           {keyMessage&&<p role="status" className="settings-message">{translateError(keyMessage)}</p>}
-          <div className="settings-note"><p>{tr(state.hosted?"Ключ зберігається лише в пам’яті сервера до 12 годин або до перезапуску чи видалення. Серверний ключ у тестовому режимі вимкнено. Уже запущені завантаження продовжують використовувати початковий ключ.":"Ключ зберігається лише в пам’яті сервера до 12 годин або до перезапуску чи видалення. Після видалення використовується ключ сервера, якщо він налаштований. Уже запущені завантаження продовжують використовувати початковий ключ.")}</p><p>{tr("Відео й коментарі спільні для всіх користувачів цього сервера. Окремих облікових записів та приватних даних поки немає.")}</p><a className="inline-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">{tr("Створити ключ у Google Cloud")} <ArrowUpRight size={13}/></a></div>
+          <div className="settings-note"><p>{tr(state.hosted?"Ключ зберігається лише в пам’яті сервера до 12 годин або до перезапуску чи видалення. Серверний ключ у тестовому режимі вимкнено. Уже запущені завантаження продовжують використовувати початковий ключ.":"Ключ зберігається лише в пам’яті сервера до 12 годин або до перезапуску чи видалення. Після видалення використовується ключ сервера, якщо він налаштований. Уже запущені завантаження продовжують використовувати початковий ключ.")}</p><p>{tr("Відео й коментарі спільні для всіх користувачів цього сервера. Окремих облікових записів та приватних даних поки немає.")}</p><a className="inline-link" href="#api-key-guide">{tr("Як отримати API-ключ")} ↓</a></div>
         </CardContent></Card>
+        <ApiKeyGuide/>
       </div>
       </div>
     </main></div></div>
