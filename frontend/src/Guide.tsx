@@ -5,8 +5,8 @@ import { tr } from "./i18n"
 
 export function Guide({onNavigate}:{onNavigate:(page:string)=>void}) {
   const steps=[
-    {number:"01",icon:Compass,title:"Знайдіть канал",text:"У розділі «Пошук каналів» оберіть тему або введіть запит. Додайте цікаві канали до добірки та відкрийте їхні відео.",action:"Пошук каналів",page:"discovery"},
-    {number:"02",icon:PlaySquare,title:"Оберіть відео",text:"Виберіть відео каналу або знайдіть окремі відео у розділі «Пошук відео». Додайте до 10 відео та натисніть «Зібрати коментарі».",action:"Пошук відео",page:"video-discovery"},
+    {number:"01",icon:Compass,title:"Знайдіть канал",text:"У розділі «Пошук каналів» оберіть тему або введіть запит. Додайте цікаві канали до добірки та перейдіть до пошуку відео.",action:"Пошук каналів",page:"discovery"},
+    {number:"02",icon:PlaySquare,title:"Оберіть відео",text:"У розділі «Пошук відео» відкрийте вибраний канал або знайдіть відео за темою. Додайте до 10 відео та натисніть «Зібрати коментарі».",action:"Пошук відео",page:"video-discovery"},
     {number:"03",icon:MessageSquareText,title:"Працюйте з коментарями",text:"У розділі «Коментарі» переглядайте відповіді, відкривайте оригінал на YouTube та позначайте важливе. Експортуйте вибрані коментарі або всі коментарі відео в CSV чи JSON.",action:"Коментарі",page:"workspace"},
   ]
   return <section className="guide" aria-labelledby="guide-title"><div className="page-heading"><div className="eyebrow">{tr("ДОВІДКА")}</div><h1 id="guide-title">{tr("Як це працює")}</h1><p>{tr("Три кроки до коментарів, які можна переглянути та зберегти.")}</p></div>

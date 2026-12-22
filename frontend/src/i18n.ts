@@ -4,6 +4,20 @@ export function setLanguage(value:Language) { language=value }
 export function getLocale() { return language==='en'?'en-US':'uk-UA' }
 
 const english:Record<string,string> = {
+  'Додайте канали, щоб переглянути їхні відео на наступному кроці.':'Add channels to view their videos in the next step.',
+  'Знайдіть канали, додайте їх до добірки та перейдіть до їхніх відео.':'Find channels, add them to your selection, then continue to their videos.',
+  'Канали доступні у вкладці «Пошук відео» до оновлення сторінки.':'Your channels are available on the Video search page until you refresh.',
+  'Перейти до відео':'Continue to videos',
+  'Оберіть канал із добірки або знайдіть окремі відео за темою.':'Choose a saved channel or search for individual videos by topic.',
+  'Ваші канали':'Your channels',
+  'Оберіть канал, щоб завантажити його відео. Потім додайте потрібні відео до добірки коментарів.':'Choose a channel to load its videos. Then add the videos you want to collect comments from.',
+  'Каналів ще немає. Знайдіть і додайте їх у вкладці «Пошук каналів».':'No channels yet. Find and add them on the Channel search page.',
+  'Показати відео':'Show videos',
+  'Щоб завантажити відео реальних каналів, додайте ключ YouTube API у налаштуваннях.':'Add a YouTube API key in Settings to load videos from real channels.',
+  'Відео каналу: {0}':'Channel videos: {0}',
+  'Оберіть канал або запустіть пошук відео.':'Choose a channel or search for videos.',
+  'У розділі «Пошук каналів» оберіть тему або введіть запит. Додайте цікаві канали до добірки та перейдіть до пошуку відео.':'In Channel search, choose a topic or enter a query. Add relevant channels to your selection and continue to Video search.',
+  'У розділі «Пошук відео» відкрийте вибраний канал або знайдіть відео за темою. Додайте до 10 відео та натисніть «Зібрати коментарі».':'In Video search, open a selected channel or search by topic. Add up to 10 videos and select “Collect comments”.',
   'Як отримати API-ключ':'How to get an API key',
   'Створіть власний ключ у Google Cloud і додайте його вище.':'Create your own key in Google Cloud and add it above.',
   'Увійдіть і створіть проєкт':'Sign in and create a project',

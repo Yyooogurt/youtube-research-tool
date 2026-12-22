@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Discovery } from "./Discovery"
+import { Discovery, type SavedChannel } from "./Discovery"
 import { VideoDiscovery } from "./VideoDiscovery"
 import { Dashboard } from "./Dashboard"
 import { Guide } from "./Guide"
@@ -45,6 +45,8 @@ function App() {
   useEffect(()=>{ document.documentElement.lang=uiLanguage; document.title=uiLanguage==="en"?"YouTube Research — comment research":"YouTube Research — дослідження коментарів"; localStorage.setItem("research-language",uiLanguage); localStorage.removeItem("ternala-language") },[uiLanguage])
   const [state,setState] = useState<State>(initial)
   const [page,setPage] = useState("dashboard")
+  const [savedChannels,setSavedChannels] = useState<SavedChannel[]>([])
+  const [channelToOpen,setChannelToOpen] = useState<SavedChannel|null>(null)
   const [apiKey,setApiKey] = useState("")
   const [keyMessage,setKeyMessage] = useState("")
   const [keyBusy,setKeyBusy] = useState(false)
@@ -143,8 +145,8 @@ function App() {
           {tab==="comments"&&(roots.length?<div className="result-list"><div className="comment-count">{tr("Показано")} {Math.min(visibleCount,roots.length)} {tr("із")} {roots.length} {tr("гілок")}</div>{roots.slice(0,visibleCount).map(c=><article className="thread-card" key={c.id} id={`thread-${c.id}`}><div className="item-heading"><div className="item-kicker">{videos.get(c.video_id)?.title} {videos.get(c.video_id)?.source==="demo"&&<Badge variant="secondary">{tr("Демо")}</Badge>}</div>{selectBox(`comment:${c.id}`,tr("Вибрати коментар {0}", [c.author]))}</div>{quote(c,c.text)}<div className="replies">{(replies.get(c.id)||[]).map(r=><React.Fragment key={r.id}>{quote(r,r.text)}<div className="reply-select">{selectBox(`comment:${r.id}`,tr("Вибрати відповідь {0}", [r.author]))} <span>{tr("Вибрати відповідь")}</span></div></React.Fragment>)}{!replies.get(c.id)?.length&&<span className="muted">{tr("Відповідей немає")}</span>}</div></article>)}{visibleCount<roots.length&&<Button variant="outline" className="show-more" onClick={()=>setVisibleCount(count=>count+30)}>{tr("Показати ще")}</Button>}</div>:<Empty title={filter!=="all"&&["loading","queued"].includes(videos.get(filter)?.status||"")?tr("Завантажуємо коментарі"):filter==="all"?tr("Оберіть відео"):tr("Коментарів не знайдено")} text={filter!=="all"&&["loading","queued"].includes(videos.get(filter)?.status||"")?tr("Вони з’являться тут автоматично після отримання."):filter==="all"?tr("Оберіть відео у фільтрі, щоб переглянути його коментарі."):tr("Перевірте стан відео або змініть пошук і фільтр.")}/>)}
         </Tabs></Card>
       </section></div>
-      <div hidden={page!=="discovery"}><Discovery hasKey={state.hasKey} onImport={async(ids,demo)=>{if(!demo) {const result=await post("/api/import",{urls:ids.map(id=>`https://www.youtube.com/watch?v=${id}`).join("\n")});await refresh();setMessage(result.alreadyComplete?tr("Ці відео вже завантажено. Коментарі відкрито нижче."):tr("Завантаження розпочато. Коментарі з’являтимуться нижче."))} else {await post("/api/restore-demo",{ids});await refresh();setMessage(tr("Відкрито вигадані демокоментарі."))}setPage("workspace");showImportedComments(ids)}}/></div>
-      <div hidden={page!=="video-discovery"}><VideoDiscovery hasKey={state.hasKey} onImport={async(ids,demo)=>{if(demo){await post("/api/restore-demo",{ids});setMessage(tr("Відкрито вигадані демокоментарі."))}else{const result=await post("/api/import",{urls:ids.map(id=>`https://www.youtube.com/watch?v=${id}`).join("\n")});setMessage(result.alreadyComplete?tr("Ці відео вже завантажено."):tr("Завантаження розпочато. Коментарі з’являтимуться нижче."))}await refresh();setPage("workspace");showImportedComments(ids)}}/></div>
+      <div hidden={page!=="discovery"}><Discovery hasKey={state.hasKey} savedChannels={savedChannels} setSavedChannels={setSavedChannels} onOpenVideos={item=>{setChannelToOpen(item||null);setPage("video-discovery")}}/></div>
+      <div hidden={page!=="video-discovery"}><VideoDiscovery hasKey={state.hasKey} savedChannels={savedChannels} openChannel={channelToOpen} onChannelOpened={()=>setChannelToOpen(null)} onNavigateChannels={()=>setPage("discovery")} onImport={async(ids,demo)=>{if(demo){await post("/api/restore-demo",{ids});setMessage(tr("Відкрито вигадані демокоментарі."))}else{const result=await post("/api/import",{urls:ids.map(id=>`https://www.youtube.com/watch?v=${id}`).join("\n")});setMessage(result.alreadyComplete?tr("Ці відео вже завантажено."):tr("Завантаження розпочато. Коментарі з’являтимуться нижче."))}await refresh();setPage("workspace");showImportedComments(ids)}}/></div>
       <div hidden={page!=="guide"}><Guide onNavigate={setPage}/></div>
       <div hidden={page!=="settings"} className="settings-page">
         <div className="page-heading"><div className="eyebrow">YOUTUBE API</div><h1>{tr("Налаштування")}</h1><p>{tr("Використовуйте власний ключ для пошуку та збору коментарів.")}</p></div>
