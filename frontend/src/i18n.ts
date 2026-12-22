@@ -4,6 +4,9 @@ export function setLanguage(value:Language) { language=value }
 export function getLocale() { return language==='en'?'en-US':'uk-UA' }
 
 const english:Record<string,string> = {
+  'Закритий тест':'Private test',
+  'Ключ зберігається лише в пам’яті сервера до 12 годин або до перезапуску чи видалення. Серверний ключ у тестовому режимі вимкнено. Уже запущені завантаження продовжують використовувати початковий ключ.':'The key is held only in server memory for up to 12 hours, until restart, or until removed. The server key is disabled in test mode. Imports already started continue with their original key.',
+  'Спільний тестовий простір: усі тестувальники бачать ті самі відео й коментарі. Дані можуть зникнути після простою або перезапуску.':'Shared test workspace: all testers see the same videos and comments. Data may be lost after idle time or a restart.',
   'Налаштування':'Settings',
   'Додайте власний ключ YouTube API у налаштуваннях. Демо використовує вигадані приклади.':'Add your own YouTube API key in Settings. The demo uses fictional examples.',
   'Використовуйте власний ключ для пошуку та збору коментарів.':'Use your own key to search and collect comments.',

@@ -1,4 +1,5 @@
-import json, os, re, secrets, sqlite3, threading, time, urllib.parse, urllib.request, urllib.error
+import base64, binascii, json, os, re, secrets, sqlite3, threading, time, urllib.parse, urllib.request, urllib.error
+from collections import deque
 from http.cookies import SimpleCookie, CookieError
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,12 +15,50 @@ for line in (ROOT / '.env.local').read_text().splitlines() if (ROOT / '.env.loca
 legacy_db = ROOT / 'ternala.sqlite3'
 DB = os.environ.get('RESEARCH_DB') or os.environ.get('TERNALA_DB') or str(legacy_db if legacy_db.exists() else ROOT / 'research.sqlite3')
 KEY = CONFIG.get('YOUTUBE_API_KEY', '')
+# Render вмикає закритий тестовий режим автоматично; без налаштувань він не запуститься.
+HOSTED = os.environ.get('RENDER', '').lower() == 'true' or os.environ.get('RESEARCH_HOSTED') == '1'
+HOSTED_ORIGIN = os.environ.get('RESEARCH_PUBLIC_ORIGIN') or os.environ.get('RENDER_EXTERNAL_URL', '')
+HOSTED_PASSWORD = os.environ.get('RESEARCH_WEB_PASSWORD', '')
+if HOSTED: KEY = ''  # У тестовому доступі не витрачаємо спільний серверний ключ.
+AUTH_FAILURES = deque()
+AUTH_LOCK = threading.Lock()
 LOCK = threading.Lock()
 ACTIVE = set()
 SESSION_LOCK = threading.Lock()
 SESSIONS = {}
 SESSION_TIMERS = {}
 SESSION_LIFETIME = 12 * 60 * 60
+
+def validate_hosted_config():
+    try:
+        origin = urllib.parse.urlsplit(HOSTED_ORIGIN)
+        valid_origin = (origin.scheme == 'https' and origin.hostname and
+            re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com', origin.hostname) and
+            origin.netloc == origin.hostname and not origin.path and not origin.query and not origin.fragment)
+    except ValueError:
+        valid_origin = False
+    if not valid_origin:
+        raise ValueError('Render requires its exact HTTPS onrender.com origin.')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{43,128}', HOSTED_PASSWORD):
+        raise ValueError('Set RESEARCH_WEB_PASSWORD to a randomly generated secret of at least 43 URL-safe characters.')
+
+def valid_access(auth):
+    try:
+        scheme, encoded = auth.split(' ', 1)
+        if scheme.lower() != 'basic' or len(encoded) > 1024: return False
+        supplied = base64.b64decode(encoded, validate=True)
+        return secrets.compare_digest(supplied, ('tester:' + HOSTED_PASSWORD).encode('ascii'))
+    except (ValueError, UnicodeEncodeError, binascii.Error):
+        return False
+
+def check_access(auth):
+    with AUTH_LOCK:
+        now = time.monotonic()
+        while AUTH_FAILURES and AUTH_FAILURES[0] <= now - 60: AUTH_FAILURES.popleft()
+        if auth and len(AUTH_FAILURES) >= 20: return 'limited'
+        if valid_access(auth): return 'ok'
+        if auth: AUTH_FAILURES.append(now)
+        return 'unauthorized'
 
 def expire_session(token):
     with SESSION_LOCK:
@@ -309,6 +348,11 @@ def snapshot():
     return {'videos':videos,'comments':comments,'hasKey':bool(KEY)}
 
 class Handler(BaseHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Content-Security-Policy',"frame-ancestors 'none'")
+        self.send_header('Referrer-Policy','no-referrer')
+        super().end_headers()
     def session_token(self):
         try:
             cookie = SimpleCookie(self.headers.get('Cookie', ''))
@@ -320,6 +364,10 @@ class Handler(BaseHTTPRequestHandler):
     def valid_host(self):
         try:
             host=urllib.parse.urlsplit('//'+self.headers.get('Host',''))
+            if HOSTED:
+                expected=urllib.parse.urlsplit(HOSTED_ORIGIN)
+                return (host.hostname==expected.hostname and not host.username and not host.password
+                    and not host.path and not host.query and not host.fragment and (host.port or 443)==443)
             return (host.hostname in ('127.0.0.1','localhost') and not host.username and not host.password
                 and not host.path and not host.query and not host.fragment
                 and (host.port or 80)==self.server.server_port)
@@ -329,21 +377,34 @@ class Handler(BaseHTTPRequestHandler):
         b=json.dumps(obj,ensure_ascii=False).encode(); self.send_response(status); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Length',str(len(b)))
         if cookie is not None: self.send_header('Set-Cookie',cookie)
         self.end_headers(); self.wfile.write(b)
+    def authorize(self):
+        if not self.valid_host():
+            self.send_json({'error':'Неприпустимий хост запиту.'},403); return False
+        if not HOSTED: return True
+        result=check_access(self.headers.get('Authorization',''))
+        if result=='ok': return True
+        self.send_response(429 if result=='limited' else 401)
+        if result=='limited': self.send_header('Retry-After','60')
+        else: self.send_header('WWW-Authenticate','Basic realm="YouTube Research", charset="UTF-8"')
+        self.send_header('Cache-Control','no-store'); self.send_header('Content-Length','0'); self.end_headers()
+        return False
     def do_GET(self):
-        if not self.valid_host(): return self.send_json({'error':'Неприпустимий хост запиту.'},403)
+        if not self.authorize(): return
         if self.path=='/api/state':
             result=snapshot(); own_key=bool(session_key(self.session_token()))
-            result.update(hasKey=own_key or bool(KEY),keySource='session' if own_key else ('server' if KEY else 'none'))
+            result.update(hasKey=own_key or bool(KEY),keySource='session' if own_key else ('server' if KEY else 'none'),hosted=HOSTED)
             return self.send_json(result)
         files={'/':'index.html','/assets/app.js':'assets/app.js','/assets/app.css':'assets/app.css'}
         if self.path not in files: self.send_error(404); return
         p=ROOT/'static'/files[self.path]; b=p.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'html':'text/html','js':'text/javascript','css':'text/css'}[p.suffix[1:]]+'; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         try:
-            if not self.valid_host(): return self.send_json({'error':'Неприпустимий хост запиту.'},403)
+            if not self.authorize(): return
             if self.headers.get_content_type() != 'application/json': return self.send_json({'error':'Очікується JSON.'},415)
             origin=self.headers.get('Origin')
-            if origin:
+            if HOSTED and origin != HOSTED_ORIGIN:
+                return self.send_json({'error':'Неприпустиме джерело запиту.'},403)
+            if not HOSTED and origin:
                 parsed=urllib.parse.urlparse(origin)
                 if parsed.scheme!='http' or parsed.hostname not in ('127.0.0.1','localhost') or parsed.port != self.server.server_address[1]:
                     return self.send_json({'error':'Неприпустиме джерело запиту.'},403)
@@ -366,14 +427,14 @@ class Handler(BaseHTTPRequestHandler):
                     SESSIONS[token]=(key,time.time()+SESSION_LIFETIME)
                     timer=threading.Timer(SESSION_LIFETIME,expire_session,args=(token,)); timer.daemon=True
                     SESSION_TIMERS[token]=timer; timer.start()
-                return self.send_json({'ok':True},cookie='research_session='+token+'; Path=/; HttpOnly; SameSite=Strict')
+                return self.send_json({'ok':True},cookie='research_session='+token+'; Path=/; HttpOnly; SameSite=Strict'+('; Secure' if HOSTED else ''))
             if self.path=='/api/key/remove':
                 token=self.session_token()
                 with SESSION_LOCK:
                     SESSIONS.pop(token,None)
                     timer=SESSION_TIMERS.pop(token,None)
                     if timer: timer.cancel()
-                return self.send_json({'ok':True},cookie='research_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
+                return self.send_json({'ok':True},cookie='research_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0'+('; Secure' if HOSTED else ''))
             key=self.current_key()
             api=lambda endpoint,params: youtube(endpoint,params,key)
             if self.path in ('/api/discovery/search','/api/discovery/videos','/api/discovery/search-videos'):
@@ -444,4 +505,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args): pass
 
 if __name__=='__main__':
-    init(); port=int(CONFIG.get('PORT') or os.environ.get('PORT','8000')); print('YouTube Research: http://127.0.0.1:'+str(port),flush=True); ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+    if HOSTED:
+        validate_hosted_config()
+        port=int(os.environ.get('PORT','10000')); host='0.0.0.0'
+    else:
+        port=int(CONFIG.get('PORT') or os.environ.get('PORT','8000')); host='127.0.0.1'
+    init(); print('YouTube Research: '+('hosted' if HOSTED else 'http://127.0.0.1:'+str(port)),flush=True)
+    ThreadingHTTPServer((host,port),Handler).serve_forever()
