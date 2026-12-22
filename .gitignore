@@ -1,0 +1,14 @@
+.venv/
+.history/
+.DS_Store
+.env
+.env.*
+!.env.example
+.env.local
+*.sqlite*
+*.db
+*.db-*
+__pycache__/
+.pytest_cache/
+.tools/
+node_modules/
